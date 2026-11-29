@@ -21,7 +21,7 @@ import io.github.azevedo1z.maku.capture.SavedCapture
 import java.util.Locale
 
 /**
- * The app's only screen. Handles plain Android concerns: permissions, volume keys, immersive mode
+ * The app's only screen. Handles plain Android concerns: permissions, volume keys, system bars
  * and views. Volume up takes a photo, volume down starts and stops recording.
  */
 class CameraActivity : Activity(), CameraScreenView {
@@ -54,11 +54,11 @@ class CameraActivity : Activity(), CameraScreenView {
         torchButton.setOnClickListener { controller.toggleTorch() }
         thumbnail.setOnClickListener { openLastCapture() }
         message.setOnClickListener { onMessageTapped() }
+        NavigationBarInsets.padAround(findViewById(R.id.root))
     }
 
     override fun onResume() {
         super.onResume()
-        ImmersiveMode.apply(window)
         val cameraGranted = isGranted(Manifest.permission.CAMERA)
         controller.resume(cameraGranted)
         if (!cameraGranted && !cameraPermissionRequested) {
@@ -75,11 +75,6 @@ class CameraActivity : Activity(), CameraScreenView {
     override fun onDestroy() {
         controller.destroy()
         super.onDestroy()
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) ImmersiveMode.apply(window)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

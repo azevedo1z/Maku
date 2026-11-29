@@ -77,7 +77,7 @@ Photos land in `Pictures/Maku`, videos in `Movies/Maku`.
 |-------|-----------|
 | Language | Kotlin (Android Gradle Plugin 9.5.3 built-in Kotlin) |
 | Build | Gradle 9.9.3 wrapper, R8 minify and resource shrinking |
-| UI | Plain Android Views, landscape only, immersive |
+| UI | Plain Android Views, landscape only, no status bar, navigation bar always visible |
 | Camera | Camera2, a single continuous preview stream |
 | Rendering | OpenGL ES 2.0 on a dedicated render thread, EGL "recordable" context |
 | Video | MediaCodec H.264 drawn straight from the GPU into the encoder's input surface |
@@ -101,12 +101,12 @@ app/src/main/
 └── java/io/github/azevedo1z/maku/
     ├── OutputFormat.kt                # Fixed capture formats (sizes, bitrates, sample rate)
     ├── ui/
-    │   ├── CameraActivity.kt          # Permissions, volume keys, immersive mode, views
+    │   ├── CameraActivity.kt          # Permissions, volume keys, views
     │   ├── CameraScreenController.kt  # Orchestrates renderer, camera, photo and recording
     │   ├── RecordingCoordinator.kt    # Recording state, encoder hookup, REC timer
     │   ├── DisplayRotationWatcher.kt  # Detects 180° flips between the two landscapes
     │   ├── CaptureSounds.kt           # System shutter and record sounds
-    │   └── ImmersiveMode.kt           # Hides the system bars
+    │   └── NavigationBarInsets.kt     # Keeps the controls clear of the navigation bar
     ├── camera/
     │   ├── CameraCatalog.kt           # Finds the back camera and reads its capabilities
     │   ├── CameraController.kt        # Opens Camera2 and keeps the repeating preview request

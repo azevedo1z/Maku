@@ -12,6 +12,9 @@ vec3 binomial5(vec3 a, vec3 b, vec3 c, vec3 d, vec3 e) {
     return (a + e) * TAP_OUTER + (b + d) * TAP_INNER + c * TAP_CENTER;
 }
 
+// Spreads a [0, 1) per-frame seed across the hash input so consecutive frames get unrelated noise.
+const float SEED_SCALE = 1000.0;
+
 // Sine-free hash (stable on low-precision GPUs). Returns [0, 1).
 float hash12(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);

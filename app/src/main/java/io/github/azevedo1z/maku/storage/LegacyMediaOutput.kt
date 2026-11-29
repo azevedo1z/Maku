@@ -6,6 +6,8 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.ConditionVariable
 import android.os.Environment
+import android.util.Log
+import io.github.azevedo1z.maku.LOG_TAG
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -44,7 +46,7 @@ internal class LegacyMediaOutput(
     }
 
     override fun discard() {
-        file.delete()
+        if (file.exists() && !file.delete()) Log.w(LOG_TAG, "Could not delete $file")
     }
 
     private companion object {

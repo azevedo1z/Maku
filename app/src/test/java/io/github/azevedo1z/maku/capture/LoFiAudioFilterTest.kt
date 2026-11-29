@@ -13,7 +13,8 @@ class LoFiAudioFilterTest {
 
     private val sampleRate = 44_100
 
-    private fun filter(hissLevel: Float = 0f) = LoFiAudioFilter(sampleRate, hissLevel = hissLevel, random = Random(SEED))
+    private fun filter(hissLevel: Float = 0f) =
+        LoFiAudioFilter(sampleRate, hissLevel = hissLevel, random = Random(SEED))
 
     private fun sine(frequencyHz: Double, amplitude: Int = 10_000, seconds: Double = 0.5) =
         ShortArray((sampleRate * seconds).toInt()) { i ->

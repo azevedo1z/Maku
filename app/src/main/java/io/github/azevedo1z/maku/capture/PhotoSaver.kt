@@ -5,8 +5,10 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import io.github.azevedo1z.maku.LOG_TAG
 import io.github.azevedo1z.maku.OutputFormat
 import io.github.azevedo1z.maku.PhotoFrame
+import io.github.azevedo1z.maku.cleanupOnFailure
 import io.github.azevedo1z.maku.storage.MediaKind
 import io.github.azevedo1z.maku.storage.MediaOutput
 import java.io.File
@@ -32,8 +34,9 @@ class PhotoSaver(context: Context) {
         CaptureExecutor.execute {
             val saved = try {
                 saveBlocking(frame, takenAtMillis)
-            } catch (error: IOException) {
-                Log.w(TAG, "Could not save photo", error)
+            } catch (error: Exception) {
+                // Thread boundary: storage, MediaStore and EXIF throw a mix of checked and runtime errors.
+                Log.w(LOG_TAG, "Could not save photo", error)
                 null
             }
             mainHandler.post { if (saved != null) listener.onPhotoSaved(saved) else listener.onPhotoFailed() }
@@ -46,24 +49,22 @@ class PhotoSaver(context: Context) {
         try {
             bitmap.copyPixelsFromBuffer(frame.pixels)
             val uri = writeJpeg(bitmap, takenAtMillis)
-            val thumbnail = Bitmap.createScaledBitmap(bitmap, OutputFormat.THUMBNAIL.width, OutputFormat.THUMBNAIL.height, true)
-            return SavedCapture(uri, MediaKind.PHOTO, thumbnail)
+            return SavedCapture(uri, MediaKind.PHOTO, Thumbnails.scale(bitmap))
         } finally {
             bitmap.recycle()
         }
     }
 
     private fun writeJpeg(bitmap: Bitmap, takenAtMillis: Long) = withTempFile { temp ->
-        val encoded = FileOutputStream(temp).use { bitmap.compress(Bitmap.CompressFormat.JPEG, OutputFormat.JPEG_QUALITY, it) }
+        val encoded = FileOutputStream(temp).use {
+            bitmap.compress(Bitmap.CompressFormat.JPEG, OutputFormat.JPEG_QUALITY, it)
+        }
         if (!encoded) throw IOException("JPEG encoding failed")
         ExifTags.write(temp, takenAtMillis)
         val output = MediaOutput.create(context, MediaKind.PHOTO, takenAtMillis)
-        try {
+        cleanupOnFailure(output::discard) {
             output.openOutputStream().use { destination -> temp.inputStream().use { it.copyTo(destination) } }
             output.publish()
-        } catch (error: IOException) {
-            output.discard()
-            throw error
         }
     }
 
@@ -72,11 +73,7 @@ class PhotoSaver(context: Context) {
         try {
             return block(temp)
         } finally {
-            temp.delete()
+            if (!temp.delete()) Log.w(LOG_TAG, "Could not delete temp file $temp")
         }
-    }
-
-    private companion object {
-        const val TAG = "Maku"
     }
 }

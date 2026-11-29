@@ -26,9 +26,6 @@ import java.util.Locale
  */
 class CameraActivity : Activity(), CameraScreenView {
 
-    /** Captures that may need permissions first. */
-    private enum class CaptureAction { PHOTO, RECORD }
-
     private lateinit var controller: CameraScreenController
     private lateinit var torchButton: ImageButton
     private lateinit var recordButton: ImageButton
@@ -99,23 +96,22 @@ class CameraActivity : Activity(), CameraScreenView {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         // An interrupted request comes back empty: neither granted nor denied.
         if (permissions.isEmpty()) return
-        val denied = permissions.filterIndexed { index, _ -> grantResults.getOrNull(index) != PackageManager.PERMISSION_GRANTED }
+        val denied = permissions.filterIndexed { index, _ ->
+            grantResults.getOrNull(index) != PackageManager.PERMISSION_GRANTED
+        }
         if (denied.isNotEmpty()) {
             showPermissionMessage(denied.first())
             return
         }
-        when (requestCode) {
-            REQUEST_CAMERA -> controller.onCameraPermissionGranted()
-            REQUEST_PHOTO -> perform(CaptureAction.PHOTO)
-            REQUEST_RECORD -> perform(CaptureAction.RECORD)
+        if (requestCode == REQUEST_CAMERA) {
+            controller.onCameraPermissionGranted()
+            return
         }
+        // We are still paused here (the dialog covered us); the controller runs it once the camera streams.
+        CaptureAction.entries.firstOrNull { it.requestCode == requestCode }?.let(controller::capture)
     }
 
-    override fun showMessage(messageRes: Int) {
-        blockedPermission = null
-        message.setText(messageRes)
-        message.visibility = View.VISIBLE
-    }
+    override fun showMessage(messageRes: Int) = displayMessage(messageRes, permission = null)
 
     override fun hideMessage() {
         message.visibility = View.GONE
@@ -127,16 +123,21 @@ class CameraActivity : Activity(), CameraScreenView {
         thumbnail.visibility = View.VISIBLE
     }
 
-    override fun showRecording(recording: Boolean) {
-        recordButton.isActivated = recording
-        recordingTime.visibility = if (recording) View.VISIBLE else View.GONE
-        if (recording) showRecordingTime(0)
+    override fun showRecordingStarted() {
+        recordButton.isActivated = true
+        recordingTime.visibility = View.VISIBLE
+        showRecordingTime(0)
     }
 
     override fun showRecordingTime(elapsedSeconds: Long) {
         recordingTime.text = String.format(
             Locale.US, "%02d:%02d", elapsedSeconds / SECONDS_PER_MINUTE, elapsedSeconds % SECONDS_PER_MINUTE,
         )
+    }
+
+    override fun showRecordingStopped() {
+        recordButton.isActivated = false
+        recordingTime.visibility = View.GONE
     }
 
     override fun showTorch(available: Boolean, on: Boolean) {
@@ -147,35 +148,27 @@ class CameraActivity : Activity(), CameraScreenView {
     private fun requestCapture(action: CaptureAction) {
         // Stopping a recording never needs a permission.
         val stopping = action == CaptureAction.RECORD && controller.isRecording
-        val missing = if (stopping) emptyList() else permissionsFor(action).filterNot(::isGranted)
-        if (missing.isEmpty()) perform(action) else requestPermissions(missing.toTypedArray(), requestCodeFor(action))
-    }
-
-    private fun perform(action: CaptureAction) = when (action) {
-        CaptureAction.PHOTO -> controller.takePhoto()
-        CaptureAction.RECORD -> controller.toggleRecording()
-    }
-
-    private fun permissionsFor(action: CaptureAction): List<String> = buildList {
-        if (action == CaptureAction.RECORD) add(Manifest.permission.RECORD_AUDIO)
-        // Android 10+ saves through MediaStore, which needs no storage permission.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-    }
-
-    private fun requestCodeFor(action: CaptureAction) = when (action) {
-        CaptureAction.PHOTO -> REQUEST_PHOTO
-        CaptureAction.RECORD -> REQUEST_RECORD
+        val missing = if (stopping) emptyList() else action.permissions.filterNot(::isGranted)
+        if (missing.isEmpty()) {
+            controller.capture(action)
+        } else {
+            requestPermissions(missing.toTypedArray(), action.requestCode)
+        }
     }
 
     private fun showPermissionMessage(permission: String) {
-        showMessage(
-            when (permission) {
-                Manifest.permission.CAMERA -> R.string.camera_permission_needed
-                Manifest.permission.RECORD_AUDIO -> R.string.audio_permission_needed
-                else -> R.string.storage_permission_needed
-            },
-        )
+        val messageRes = when (permission) {
+            Manifest.permission.CAMERA -> R.string.camera_permission_needed
+            Manifest.permission.RECORD_AUDIO -> R.string.audio_permission_needed
+            else -> R.string.storage_permission_needed
+        }
+        displayMessage(messageRes, permission)
+    }
+
+    private fun displayMessage(messageRes: Int, permission: String?) {
         blockedPermission = permission
+        message.setText(messageRes)
+        message.visibility = View.VISIBLE
     }
 
     private fun onMessageTapped() {
@@ -188,7 +181,8 @@ class CameraActivity : Activity(), CameraScreenView {
             requestPermissions(arrayOf(permission), requestCode)
         } else {
             // Denied with "don't ask again": only the app settings can fix it.
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+            val settings = Uri.fromParts("package", packageName, null)
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, settings))
         }
     }
 
@@ -217,8 +211,6 @@ class CameraActivity : Activity(), CameraScreenView {
 
     private companion object {
         const val REQUEST_CAMERA = 1
-        const val REQUEST_PHOTO = 2
-        const val REQUEST_RECORD = 3
 
         /** Re-asked from the message; the next capture press does the actual work. */
         const val REQUEST_RETRY = 4

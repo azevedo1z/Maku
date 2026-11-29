@@ -4,8 +4,9 @@ import android.opengl.GLES11Ext
 import android.opengl.GLES20
 
 /** Pass 1: camera frame (OES) into the graded texture, with chroma bleed. */
-internal class GradePass(private val program: GlProgram, private val quad: FullScreenQuad) {
+internal class GradePass(shaders: ShaderLibrary, private val quad: FullScreenQuad) {
 
+    private val program = shaders.program("grade.vert", "grade.frag")
     private val texMatrixLocation = program.uniform("uTexMatrix")
     private val textureLocation = program.uniform("uTexture")
 
@@ -16,4 +17,6 @@ internal class GradePass(private val program: GlProgram, private val quad: FullS
         GLES20.glUniformMatrix4fv(texMatrixLocation, 1, false, texMatrix, 0)
         quad.draw()
     }
+
+    fun release() = program.release()
 }

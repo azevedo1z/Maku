@@ -2,15 +2,14 @@ package io.github.azevedo1z.maku.capture
 
 import android.media.MediaCodec
 import android.media.MediaFormat
-import android.media.MediaMuxer
 import java.nio.ByteBuffer
 
 /**
- * MediaMuxer shared by the audio and video encoders (each on its own thread, hence synchronized).
+ * Muxer shared by the audio and video encoders (each on its own thread, hence synchronized).
  * It only starts once every track has arrived; earlier samples are dropped.
  */
 internal class MuxerSink(
-    private val muxer: MediaMuxer,
+    private val muxer: SampleMuxer,
     private val expectedTracks: Int,
     private val onStarted: () -> Unit,
 ) {

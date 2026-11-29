@@ -5,7 +5,7 @@ import io.github.azevedo1z.maku.geometry.Resolution
 import java.nio.ByteBuffer
 
 /** Framebuffer with an RGBA texture, used as the input and output of the filter passes. */
-internal class OffscreenTarget(val resolution: Resolution) {
+internal class OffscreenTarget(private val resolution: Resolution) {
 
     val texture: Int
     private val framebuffer: Int
@@ -15,10 +15,7 @@ internal class OffscreenTarget(val resolution: Resolution) {
         GLES20.glGenTextures(1, ids, 0)
         texture = ids[0]
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        setLinearClampParameters(GLES20.GL_TEXTURE_2D)
         GLES20.glTexImage2D(
             GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, resolution.width, resolution.height, 0,
             GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null,
@@ -26,7 +23,9 @@ internal class OffscreenTarget(val resolution: Resolution) {
         GLES20.glGenFramebuffers(1, ids, 0)
         framebuffer = ids[0]
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer)
-        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture, 0)
+        GLES20.glFramebufferTexture2D(
+            GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, texture, 0,
+        )
         val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
         check(status == GLES20.GL_FRAMEBUFFER_COMPLETE) { "Incomplete framebuffer: 0x${Integer.toHexString(status)}" }
         // Starts black: the viewfinder can be drawn before the first camera frame arrives.
@@ -43,7 +42,9 @@ internal class OffscreenTarget(val resolution: Resolution) {
     /** Copies the RGBA pixels (bottom row first, as OpenGL stores them) into [destination]. */
     fun readPixels(destination: ByteBuffer) {
         bind()
-        GLES20.glReadPixels(0, 0, resolution.width, resolution.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, destination)
+        GLES20.glReadPixels(
+            0, 0, resolution.width, resolution.height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, destination,
+        )
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
 

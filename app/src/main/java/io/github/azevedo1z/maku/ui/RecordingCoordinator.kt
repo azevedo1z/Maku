@@ -66,7 +66,7 @@ class RecordingCoordinator(
 
     private fun endRecordingUi() {
         handler.removeCallbacks(tick)
-        view.showRecording(false)
+        view.showRecordingStopped()
     }
 
     private inner class Attempt : VideoRecorder.Listener {
@@ -85,7 +85,7 @@ class RecordingCoordinator(
             this@RecordingCoordinator.session = session
             target.attachEncoder(session.inputSurface)
             startedAtMillis = SystemClock.elapsedRealtime()
-            view.showRecording(true)
+            view.showRecordingStarted()
             handler.post(tick)
         }
 

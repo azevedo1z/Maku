@@ -4,12 +4,13 @@ import android.opengl.GLES20
 import io.github.azevedo1z.maku.geometry.Resolution
 
 /** Copies the final frame into the current surface (the video encoder's). */
-internal class CopyPass(private val program: GlProgram, private val quad: FullScreenQuad) {
+internal class CopyPass(shaders: ShaderLibrary, private val quad: FullScreenQuad) {
 
+    private val program = shaders.program("quad.vert", "copy.frag")
     private val imageLocation = program.uniform("uImage")
 
     init {
-        setConstantUniform(program, "uFlipY", 1f)
+        useProgramAndSetConstant(program, "uFlipY", 1f)
     }
 
     fun draw(image: Int, size: Resolution) {
@@ -18,4 +19,6 @@ internal class CopyPass(private val program: GlProgram, private val quad: FullSc
         bindTexture(0, GLES20.GL_TEXTURE_2D, image, imageLocation)
         quad.draw()
     }
+
+    fun release() = program.release()
 }

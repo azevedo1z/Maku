@@ -16,13 +16,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check that the tag matches the versionName of app/build.gradle.kts
-        run: |
-          version="$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)"
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match the versionName $version of app/build.gradle.kts."
-            exit 1
-          fi
+      - name: Check that the tag matches the versionName
+        run: bash tool/check_version_tag.sh "$GITHUB_REF_NAME"
 
       - uses: actions/setup-java@v4
         with:
@@ -32,24 +27,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Restore the release signing key
+        run: bash tool/restore_keystore.sh
         env:
           KEYSTORE_BASE64: ${{ secrets.MAKU_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.MAKU_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.MAKU_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.MAKU_KEY_PASSWORD }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
-            echo "::error::Missing signing secrets (MAKU_KEYSTORE_BASE64, MAKU_KEYSTORE_PASSWORD, MAKU_KEY_ALIAS, MAKU_KEY_PASSWORD). See the README."
-            exit 1
-          fi
-          keystore="$RUNNER_TEMP/maku-release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          {
-            echo "storeFile=$keystore"
-            echo "storePassword=$KEYSTORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
-          } > keystore.properties
 
       - name: Test and build the signed release APK
         run: ./gradlew testDebugUnitTest checkReleaseApkSize

@@ -16,12 +16,15 @@ internal class CameraTexture(handler: Handler, listener: SurfaceTexture.OnFrameA
         GLES20.glGenTextures(1, ids, 0)
         textureId = ids[0]
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        setLinearClampParameters(GLES11Ext.GL_TEXTURE_EXTERNAL_OES)
         surfaceTexture = SurfaceTexture(textureId)
         surfaceTexture.setOnFrameAvailableListener(listener, handler)
+    }
+
+    /** Latches the newest camera frame into the texture and refreshes [transform] for it. */
+    fun latchFrame(transform: TextureTransform) {
+        surfaceTexture.updateTexImage()
+        transform.update(surfaceTexture)
     }
 
     fun release() {

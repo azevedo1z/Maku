@@ -8,40 +8,23 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.Surface
 import io.github.azevedo1z.maku.OutputFormat
+import io.github.azevedo1z.maku.cleanupOnFailure
 import java.nio.ByteBuffer
 
 /** Hardware H.264. Its input is a Surface the render thread draws the filtered frame into. */
 internal class VideoEncoder(sink: MuxerSink, listener: EncoderListener) {
 
     private val thread = HandlerThread("MakuVideoEncoder").apply { start() }
-    private val codec: MediaCodec
-    val inputSurface: Surface
+    private val callback = Callback(sink, listener)
+    private val codec: MediaCodec = cleanupOnFailure(thread::quitSafely) {
+        createEncoder(videoFormat(), callback, Handler(thread.looper))
+    }
+    val inputSurface: Surface = cleanupOnFailure({ codec.release(); thread.quitSafely() }) {
+        codec.createInputSurface()
+    }
 
     /** Only touched on the encoder callback thread. */
     private var waitingForKeyFrame = true
-
-    init {
-        val size = OutputFormat.VIDEO
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, OutputFormat.VIDEO_BIT_RATE)
-            setInteger(MediaFormat.KEY_FRAME_RATE, OutputFormat.FRAME_RATE)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, OutputFormat.KEY_FRAME_INTERVAL_SECONDS)
-        }
-        var created: MediaCodec? = null
-        try {
-            created = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            created.setCallback(Callback(sink, listener), Handler(thread.looper))
-            created.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            inputSurface = created.createInputSurface()
-            codec = created
-        } catch (error: Throwable) {
-            // Cleanup boundary: releases what was already created and rethrows the original error.
-            created?.release()
-            thread.quitSafely()
-            throw error
-        }
-    }
 
     fun start() = codec.start()
 
@@ -53,14 +36,22 @@ internal class VideoEncoder(sink: MuxerSink, listener: EncoderListener) {
     fun signalEndOfStream() = codec.signalEndOfInputStream()
 
     fun release() {
-        codec.release()
+        callback.retire(codec::release)
         inputSurface.release()
         thread.quitSafely()
     }
 
-    private inner class Callback(sink: MuxerSink, listener: EncoderListener) : EncoderOutputCallback(sink, listener) {
+    private fun videoFormat(): MediaFormat {
+        val size = OutputFormat.VIDEO
+        return MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, size.width, size.height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, OutputFormat.VIDEO_BIT_RATE)
+            setInteger(MediaFormat.KEY_FRAME_RATE, OutputFormat.FRAME_RATE)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, OutputFormat.KEY_FRAME_INTERVAL_SECONDS)
+        }
+    }
 
-        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) = Unit
+    private inner class Callback(sink: MuxerSink, listener: EncoderListener) : EncoderOutputCallback(sink, listener) {
 
         override fun writeSample(track: Int, buffer: ByteBuffer, info: MediaCodec.BufferInfo): Boolean {
             val isKeyFrame = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0

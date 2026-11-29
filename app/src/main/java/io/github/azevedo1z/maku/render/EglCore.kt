@@ -7,6 +7,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.view.Surface
+import io.github.azevedo1z.maku.cleanupOnFailure
 
 /**
  * OpenGL ES 2.0 EGL context created with a "recordable" config, so it can draw straight into the
@@ -23,12 +24,8 @@ internal class EglCore {
         check(display != EGL14.EGL_NO_DISPLAY) { "No EGL display" }
         val version = IntArray(2)
         check(EGL14.eglInitialize(display, version, 0, version, 1)) { "eglInitialize failed: ${eglError()}" }
-        config = chooseConfig()
-        context = EGL14.eglCreateContext(
-            display, config, EGL14.EGL_NO_CONTEXT,
-            intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0,
-        )
-        check(context != EGL14.EGL_NO_CONTEXT) { "eglCreateContext failed: ${eglError()}" }
+        config = cleanupOnFailure({ EGL14.eglTerminate(display) }) { chooseConfig() }
+        context = cleanupOnFailure({ EGL14.eglTerminate(display) }) { createContext() }
     }
 
     fun createWindowSurface(surface: Surface): EGLSurface {
@@ -51,6 +48,12 @@ internal class EglCore {
         currentSurface = surface
     }
 
+    /** Unbinds every surface while keeping the context alive (GL objects stay valid). */
+    fun makeNothingCurrent() {
+        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        currentSurface = null
+    }
+
     fun swapBuffers(surface: EGLSurface) {
         EGL14.eglSwapBuffers(display, surface)
     }
@@ -59,17 +62,23 @@ internal class EglCore {
         EGLExt.eglPresentationTimeANDROID(display, surface, nanoseconds)
     }
 
-    /** Callers make another surface current first, so a released surface is never current. */
+    /** Callers first make another surface current, or none, so a destroyed surface is never current. */
     fun releaseSurface(surface: EGLSurface) {
         EGL14.eglDestroySurface(display, surface)
     }
 
     fun release() {
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-        currentSurface = null
+        makeNothingCurrent()
         EGL14.eglDestroyContext(display, context)
         EGL14.eglReleaseThread()
         EGL14.eglTerminate(display)
+    }
+
+    private fun createContext(): EGLContext {
+        val attributes = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+        val created = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, attributes, 0)
+        check(created != EGL14.EGL_NO_CONTEXT) { "eglCreateContext failed: ${eglError()}" }
+        return created
     }
 
     private fun chooseConfig(): EGLConfig {

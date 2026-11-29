@@ -7,7 +7,8 @@ interface CameraScreenView {
     fun showMessage(messageRes: Int)
     fun hideMessage()
     fun showCapture(capture: SavedCapture)
-    fun showRecording(recording: Boolean)
+    fun showRecordingStarted()
     fun showRecordingTime(elapsedSeconds: Long)
+    fun showRecordingStopped()
     fun showTorch(available: Boolean, on: Boolean)
 }

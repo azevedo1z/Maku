@@ -66,16 +66,16 @@ data class LookParameters(
     }
 
     private fun StringBuilder.define(name: String, value: Float) {
-        append("#define ").append(name).append(' ').append(glsl(value)).append('\n')
+        append("#define ").append(name).append(' ').append(glslFloat(value)).append('\n')
     }
 
     private fun StringBuilder.define(name: String, tint: Tint) {
         append("#define ").append(name)
-            .append(" vec3(").append(glsl(tint.red)).append(", ")
-            .append(glsl(tint.green)).append(", ")
-            .append(glsl(tint.blue)).append(")\n")
+            .append(" vec3(").append(glslFloat(tint.red)).append(", ")
+            .append(glslFloat(tint.green)).append(", ")
+            .append(glslFloat(tint.blue)).append(")\n")
     }
 
     /** Always with a decimal point: GLSL ES 1.0 does not convert int to float. */
-    private fun glsl(value: Float) = String.format(Locale.US, "%.5f", value)
+    private fun glslFloat(value: Float) = String.format(Locale.US, "%.5f", value)
 }

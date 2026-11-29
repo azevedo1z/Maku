@@ -10,14 +10,22 @@ internal fun bindTexture(unit: Int, target: Int, texture: Int, samplerLocation: 
     GLES20.glUniform1i(samplerLocation, unit)
 }
 
+/** Linear filtering, clamped edges: the sampling every texture in the filter uses. */
+internal fun setLinearClampParameters(target: Int) {
+    GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+    GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+    GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+    GLES20.glTexParameteri(target, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+}
+
 /** Draws into the current EGL surface (screen or encoder) over its whole [size]. */
 internal fun bindSurfaceFramebuffer(size: Resolution) {
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     GLES20.glViewport(0, 0, size.width, size.height)
 }
 
-/** Sets a uniform that never changes; uniform values persist per program. */
-internal fun setConstantUniform(program: GlProgram, name: String, value: Float) {
+/** Makes [program] current and sets a uniform that never changes (uniform values persist per program). */
+internal fun useProgramAndSetConstant(program: GlProgram, name: String, value: Float) {
     program.use()
     GLES20.glUniform1f(program.uniform(name), value)
 }

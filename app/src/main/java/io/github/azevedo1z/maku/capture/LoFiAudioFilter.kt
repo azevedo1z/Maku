@@ -20,7 +20,11 @@ internal class LoFiAudioFilter(
         for (i in 0 until count) {
             val filtered = lowPass.process(highPass.process(samples[i].toFloat()))
             val hiss = (random.nextFloat() * 2f - 1f) * hissAmplitude
-            samples[i] = (filtered + hiss).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            samples[i] = (filtered + hiss).roundToInt().coerceIn(SHORT_RANGE).toShort()
         }
+    }
+
+    private companion object {
+        val SHORT_RANGE = Short.MIN_VALUE.toInt()..Short.MAX_VALUE.toInt()
     }
 }

@@ -23,6 +23,11 @@ class FpsRangeSelectorTest {
     }
 
     @Test
+    fun `camera without fps ranges gets none`() {
+        assertNull(FpsRangeSelector.select(emptyList(), target))
+    }
+
+    @Test
     fun `no range ends at 30`() {
         assertNull(FpsRangeSelector.select(listOf(FpsRange(15, 15), FpsRange(24, 24)), target))
     }

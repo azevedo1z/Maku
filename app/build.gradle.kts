@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.azevedo1z.maku"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     signingConfigs {
@@ -41,9 +41,14 @@ android {
         }
     }
 
+    testOptions {
+        // Lets JVM tests build plain Android value objects (MediaFormat, BufferInfo) for fakes.
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources {
-            excludes += setOf("kotlin/**", "META-INF/*.kotlin_module", "META-INF/*.version", "DebugProbesKt.bin")
+            excludes += setOf("kotlin/**", "META-INF/*.kotlin_module", "META-INF/*.version")
         }
     }
 }
@@ -55,7 +60,7 @@ dependencies {
 tasks.register("checkReleaseApkSize") {
     description = "Fails if the release APK exceeds the size budget."
     dependsOn("assembleRelease")
-    val budgetBytes = 1_500_000L
+    val budgetBytes = 150_000L
     val apkDirectory = layout.buildDirectory.dir("outputs/apk/release")
     doLast {
         val apks = apkDirectory.get().asFile.listFiles { file -> file.extension == "apk" }.orEmpty()

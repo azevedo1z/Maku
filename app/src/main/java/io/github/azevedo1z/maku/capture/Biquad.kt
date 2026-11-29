@@ -27,25 +27,25 @@ internal class Biquad private constructor(
 
         fun lowPass(sampleRate: Int, cutoffHz: Float): Biquad {
             val c = Coefficients(sampleRate, cutoffHz)
-            val side = (1f - c.cos) / 2f
-            return c.normalized(side, 1f - c.cos, side)
+            val side = (1f - c.cosOmega) / 2f
+            return c.normalized(side, 1f - c.cosOmega, side)
         }
 
         fun highPass(sampleRate: Int, cutoffHz: Float): Biquad {
             val c = Coefficients(sampleRate, cutoffHz)
-            val side = (1f + c.cos) / 2f
-            return c.normalized(side, -(1f + c.cos), side)
+            val side = (1f + c.cosOmega) / 2f
+            return c.normalized(side, -(1f + c.cosOmega), side)
         }
     }
 
     private class Coefficients(sampleRate: Int, cutoffHz: Float) {
         private val omega = 2.0 * PI * cutoffHz / sampleRate
-        val cos = cos(omega).toFloat()
+        val cosOmega = cos(omega).toFloat()
         private val alpha = (sin(omega) / (2.0 * BUTTERWORTH_Q)).toFloat()
 
         fun normalized(b0: Float, b1: Float, b2: Float): Biquad {
             val a0 = 1f + alpha
-            return Biquad(b0 / a0, b1 / a0, b2 / a0, -2f * cos / a0, (1f - alpha) / a0)
+            return Biquad(b0 / a0, b1 / a0, b2 / a0, -2f * cosOmega / a0, (1f - alpha) / a0)
         }
     }
 }

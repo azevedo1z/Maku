@@ -10,6 +10,7 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.HandlerThread
 import io.github.azevedo1z.maku.OutputFormat
+import io.github.azevedo1z.maku.cleanupOnFailure
 import java.nio.ByteOrder
 
 /**
@@ -19,8 +20,13 @@ import java.nio.ByteOrder
 internal class AudioEncoder(sink: MuxerSink, listener: EncoderListener) {
 
     private val thread = HandlerThread("MakuAudioEncoder").apply { start() }
-    private val codec: MediaCodec
-    private val record: AudioRecord
+    private val callback = Callback(sink, listener)
+    private val codec: MediaCodec = cleanupOnFailure(thread::quitSafely) {
+        createEncoder(audioFormat(), callback, Handler(thread.looper))
+    }
+    private val record: AudioRecord = cleanupOnFailure({ codec.release(); thread.quitSafely() }) {
+        createAudioRecord()
+    }
     private val chunk = ShortArray(CHUNK_SAMPLES)
     private val filter = LoFiAudioFilter(OutputFormat.AUDIO_SAMPLE_RATE)
     private var startTimeMicros = 0L
@@ -28,27 +34,6 @@ internal class AudioEncoder(sink: MuxerSink, listener: EncoderListener) {
 
     @Volatile
     private var endRequested = false
-
-    init {
-        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, OutputFormat.AUDIO_SAMPLE_RATE, MONO).apply {
-            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            setInteger(MediaFormat.KEY_BIT_RATE, OutputFormat.AUDIO_BIT_RATE)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK_BYTES)
-        }
-        var createdCodec: MediaCodec? = null
-        try {
-            createdCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-            createdCodec.setCallback(Callback(sink, listener), Handler(thread.looper))
-            createdCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            record = createAudioRecord()
-            codec = createdCodec
-        } catch (error: Throwable) {
-            // Cleanup boundary: releases what was already created and rethrows the original error.
-            createdCodec?.release()
-            thread.quitSafely()
-            throw error
-        }
-    }
 
     fun start() {
         startTimeMicros = System.nanoTime() / NANOS_PER_MICRO
@@ -60,25 +45,41 @@ internal class AudioEncoder(sink: MuxerSink, listener: EncoderListener) {
         endRequested = true
     }
 
+    /** Safe while a callback is blocked in read(): stopping the recorder unblocks it before the codec goes. */
     fun release() {
+        endRequested = true
         record.stop()
-        record.release()
-        codec.release()
+        callback.retire {
+            codec.release()
+            record.release()
+        }
         thread.quitSafely()
     }
 
     private fun presentationTimeMicros() =
         startTimeMicros + samplesQueued * MICROS_PER_SECOND / OutputFormat.AUDIO_SAMPLE_RATE
 
+    private fun audioFormat() =
+        MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, OutputFormat.AUDIO_SAMPLE_RATE, MONO).apply {
+            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(MediaFormat.KEY_BIT_RATE, OutputFormat.AUDIO_BIT_RATE)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, CHUNK_BYTES)
+        }
+
     private inner class Callback(sink: MuxerSink, listener: EncoderListener) : EncoderOutputCallback(sink, listener) {
 
-        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
+        override fun onInputBuffer(codec: MediaCodec, index: Int) {
+            if (endRequested) {
+                queueEndOfStream(codec, index)
+                return
+            }
             val buffer = codec.getInputBuffer(index) ?: return
-            val read = if (endRequested) END_OF_INPUT else record.read(chunk, 0, minOf(chunk.size, buffer.capacity() / Short.SIZE_BYTES))
-            // A negative read is a microphone error: end the track so the video can still be saved.
+            val wanted = minOf(chunk.size, buffer.capacity() / Short.SIZE_BYTES)
+            val read = record.read(chunk, 0, wanted)
             if (read < 0) {
+                // Microphone error: end the audio track so the video can still be saved.
                 endRequested = true
-                codec.queueInputBuffer(index, 0, 0, presentationTimeMicros(), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                queueEndOfStream(codec, index)
                 return
             }
             filter.process(chunk, read)
@@ -87,13 +88,16 @@ internal class AudioEncoder(sink: MuxerSink, listener: EncoderListener) {
             codec.queueInputBuffer(index, 0, read * Short.SIZE_BYTES, presentationTimeMicros(), 0)
             samplesQueued += read
         }
+
+        private fun queueEndOfStream(codec: MediaCodec, index: Int) {
+            codec.queueInputBuffer(index, 0, 0, presentationTimeMicros(), MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        }
     }
 
     private companion object {
         const val MONO = 1
         const val CHUNK_SAMPLES = 2048
         const val CHUNK_BYTES = CHUNK_SAMPLES * Short.SIZE_BYTES
-        const val END_OF_INPUT = -1
         const val NANOS_PER_MICRO = 1_000L
         const val MICROS_PER_SECOND = 1_000_000L
 

@@ -12,8 +12,8 @@ uniform sampler2D uImage;
 uniform vec4 uViewport;
 uniform float uSeed;
 
-// Spread the [0, 1) seed across the hash input so consecutive frames get unrelated noise.
-const float SEED_SCALE = 1000.0;
+// Width, in screen pixels, of the soft transition at the image and edge borders.
+const float AA_PIXELS = 1.0;
 
 void main() {
     vec2 halfSize = uViewport.zw * 0.5;
@@ -29,7 +29,7 @@ void main() {
     float noise = hash12(floor(gl_FragCoord.xy / SURROUND_GRAIN_PX) + uSeed * SEED_SCALE) - 0.5;
     vec3 surround = vec3(SURROUND_GRAY + noise * SURROUND_NOISE);
 
-    vec3 color = mix(image, vec3(0.0), smoothstep(-1.0, 0.0, d));
-    color = mix(color, surround, smoothstep(edge - 1.0, edge, d));
+    vec3 color = mix(image, vec3(0.0), smoothstep(-AA_PIXELS, 0.0, d));
+    color = mix(color, surround, smoothstep(edge - AA_PIXELS, edge, d));
     gl_FragColor = vec4(color, 1.0);
 }

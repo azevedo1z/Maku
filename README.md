@@ -12,14 +12,14 @@
   <img src="https://img.shields.io/badge/Kotlin-Android-7F52FF?logo=kotlin" alt="Kotlin"/>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android" alt="Android 7.0+"/>
   <img src="https://img.shields.io/badge/OpenGL_ES-2.0-5586A4?logo=opengl" alt="OpenGL ES 2.0"/>
-  <img src="https://img.shields.io/badge/APK-~50_KB-informational" alt="APK size"/>
+  <img src="https://img.shields.io/badge/APK-~65_KB-informational" alt="APK size"/>
 </p>
 
 ---
 
 A **featherweight camera app** that shoots photos and video through a live old-camcorder filter, inspired by Roman Carax's MiniDV-style camera in [**Cyberpunk: Edgerunners II**](https://press.cdprojektred.com/en/news/1786/cyberpunk-edgerunners-2-officially-announced), the anime by CD PROJEKT RED and Studio TRIGGER for Netflix.
 
-It was built for a Samsung Galaxy A10, so performance comes first. The whole release APK is about **50 KB**, it uses no AndroidX, and every camera frame is filtered exactly once on the GPU.
+It was built for a Samsung Galaxy A10, so performance comes first. The whole release APK is about **65 KB**, it uses no AndroidX, and every camera frame is filtered exactly once on the GPU.
 
 <p align="center">
   <img src="docs/readme/edgerunners2-logo.jpg" alt="Cyberpunk: Edgerunners II logo" width="640"/>
@@ -173,7 +173,7 @@ The debug build installs as is. For a signed, optimized release build:
    keyPassword=...
    ```
 
-3. Build, check the 1.5 MB size budget, and install:
+3. Build, check the 150 KB size budget, and install:
 
    ```bash
    ./gradlew checkReleaseApkSize

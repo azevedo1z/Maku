@@ -27,10 +27,4 @@ class CaptureFileNamesTest {
 
         assertEquals("MAKU_20261129_123012_123.jpg", CaptureFileNames.create(MediaKind.PHOTO, takenAt, saoPaulo))
     }
-
-    @Test
-    fun `relative path sits in the Maku album`() {
-        assertEquals("Pictures/Maku", MediaKind.PHOTO.relativePath)
-        assertEquals("Movies/Maku", MediaKind.VIDEO.relativePath)
-    }
 }

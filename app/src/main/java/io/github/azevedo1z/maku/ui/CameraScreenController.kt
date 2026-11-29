@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
+import io.github.azevedo1z.maku.LOG_TAG
 import io.github.azevedo1z.maku.OutputFormat
 import io.github.azevedo1z.maku.R
 import io.github.azevedo1z.maku.camera.CameraCatalog
@@ -28,7 +29,7 @@ import io.github.azevedo1z.maku.render.ViewfinderRenderer
 /**
  * Orchestrates the screen on the main thread: renderer, camera, photo and recording, following the
  * Activity and SurfaceView lifecycles. The camera opens only with permission, an active screen and
- * a ready texture.
+ * a ready texture; captures requested before the camera streams are queued until it does.
  */
 class CameraScreenController(
     private val context: Context,
@@ -58,6 +59,12 @@ class CameraScreenController(
     private var windowSize: Resolution? = null
     private var torchOn = false
 
+    /** True while the current renderer is drawing camera frames. */
+    private var streaming = false
+
+    /** A capture asked for while the camera was not streaming (e.g. right after a permission dialog). */
+    private var pendingCapture: CaptureAction? = null
+
     val isRecording: Boolean get() = recording.isActive
 
     fun resume(cameraPermitted: Boolean) {
@@ -79,6 +86,7 @@ class CameraScreenController(
 
     fun pause() {
         resumed = false
+        streaming = false
         recording.stop()
         recording.attach(null)
         camera.close()
@@ -95,23 +103,13 @@ class CameraScreenController(
         sounds.release()
     }
 
-    fun takePhoto() {
-        val target = renderer ?: return
-        if (cameraSurface == null) return
-        sounds.playShutter()
-        val takenAtMillis = System.currentTimeMillis()
-        target.capturePhoto { frame ->
-            if (frame != null) {
-                photoSaver.save(frame, takenAtMillis, this)
-            } else {
-                // No camera frame yet (or the renderer failed): the shutter sounded, so say it didn't work.
-                mainHandler.post(::onPhotoFailed)
-            }
+    /** Runs [action] now if the camera is streaming (or it stops a recording); otherwise queues it. */
+    fun capture(action: CaptureAction) {
+        if (streaming || (action == CaptureAction.RECORD && recording.isActive)) {
+            perform(action)
+        } else {
+            pendingCapture = action
         }
-    }
-
-    fun toggleRecording() {
-        if (cameraSurface != null || recording.isActive) recording.toggle()
     }
 
     fun toggleTorch() {
@@ -146,27 +144,59 @@ class CameraScreenController(
         mainHandler.post { view.showMessage(R.string.error_camera) }
     }
 
+    private fun perform(action: CaptureAction) = when (action) {
+        CaptureAction.PHOTO -> takePhoto()
+        CaptureAction.RECORD -> recording.toggle()
+    }
+
+    private fun takePhoto() {
+        val target = renderer ?: return
+        sounds.playShutter()
+        val takenAtMillis = System.currentTimeMillis()
+        target.capturePhoto { frame ->
+            if (frame != null) {
+                photoSaver.save(frame, takenAtMillis, this)
+            } else {
+                // The renderer failed after the shutter sounded: say the photo didn't work.
+                mainHandler.post(::onPhotoFailed)
+            }
+        }
+    }
+
+    private fun onCameraStreaming() {
+        streaming = true
+        val queued = pendingCapture ?: return
+        pendingCapture = null
+        perform(queued)
+    }
+
     private fun startCameraIfReady() {
         val texture = cameraTexture ?: return
         if (!resumed || !cameraPermitted || cameraSurface != null) return
-        val spec = findBackCamera() ?: return view.showMessage(R.string.error_camera)
+        val spec = cachedBackCamera()
+        if (spec == null) {
+            view.showMessage(R.string.error_camera)
+            return
+        }
         val size = PreviewSizeSelector.select(spec.previewSizes, OutputFormat.PHOTO, OutputFormat.ASPECT)
         texture.setDefaultBufferSize(size.width, size.height)
         previewSize = size
         applySourceGeometry()
         val surface = Surface(texture)
         cameraSurface = surface
-        camera.open(CameraController.PreviewConfig(spec, surface, FpsRangeSelector.select(spec.fpsRanges, OutputFormat.FRAME_RATE)))
+        val fpsRange = FpsRangeSelector.select(spec.fpsRanges, OutputFormat.FRAME_RATE)
+        camera.open(CameraController.PreviewConfig(spec, surface, fpsRange))
         view.hideMessage()
         view.showTorch(spec.hasFlash, torchOn)
     }
 
-    private fun findBackCamera(): CameraSpec? {
+    /** The back camera's spec, read from Camera2 once and then cached. */
+    private fun cachedBackCamera(): CameraSpec? {
         cameraSpec?.let { return it }
         return try {
             catalog.findBackCamera().also { cameraSpec = it }
         } catch (error: CameraAccessException) {
-            Log.w(TAG, "Camera not accessible", error)
+            Log.w(LOG_TAG, "Camera not accessible", error)
             null
         }
     }
@@ -190,13 +220,15 @@ class CameraScreenController(
             startCameraIfReady()
         }
 
-        override fun onRendererFailed(error: RuntimeException) {
-            Log.e(TAG, "Renderer failed", error)
-            if (isCurrent) view.showMessage(R.string.error_render)
+        override fun onCameraStreaming() {
+            if (isCurrent) this@CameraScreenController.onCameraStreaming()
         }
-    }
 
-    private companion object {
-        const val TAG = "Maku"
+        override fun onRendererFailed(error: RuntimeException) {
+            Log.e(LOG_TAG, "Renderer failed", error)
+            if (!isCurrent) return
+            streaming = false
+            view.showMessage(R.string.error_render)
+        }
     }
 }

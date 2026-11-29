@@ -35,15 +35,16 @@ internal class ViewfinderPipeline(
     private val photoEffects = FrameEffects()
     private var window: WindowTarget? = null
     private var encoderSurface: EGLSurface? = null
-    private var photo: LookPipeline? = null
-    private var hasFrame = false
+    private var photoPipeline: LookPipeline? = null
+
+    /** True once the camera has delivered its first frame. */
+    var hasFrame = false
+        private set
 
     private val egl = EglCore()
     private val idleSurface: EGLSurface
     private val quad: FullScreenQuad
     private val lookPasses: LookPasses
-    private val presentProgram: GlProgram
-    private val copyProgram: GlProgram
     private val presentPass: PresentPass
     private val copyPass: CopyPass
     private val preview: LookPipeline
@@ -56,10 +57,8 @@ internal class ViewfinderPipeline(
             quad = FullScreenQuad()
             val shaders = ShaderLibrary(assets, look.toShaderDefines())
             lookPasses = LookPasses(shaders, quad)
-            presentProgram = shaders.program("quad.vert", "present.frag")
-            copyProgram = shaders.program("quad.vert", "copy.frag")
-            presentPass = PresentPass(presentProgram, quad)
-            copyPass = CopyPass(copyProgram, quad)
+            presentPass = PresentPass(shaders, quad)
+            copyPass = CopyPass(shaders, quad)
             preview = LookPipeline(OutputFormat.VIDEO, RowOrder.BOTTOM_FIRST, lookPasses)
             cameraTexture = CameraTexture(renderHandler, frameListener)
         } catch (error: Throwable) {
@@ -71,6 +70,7 @@ internal class ViewfinderPipeline(
 
     val surfaceTexture: SurfaceTexture get() = cameraTexture.surfaceTexture
 
+    /** Attaches the screen surface and draws the latest frame on it right away, so it is never blank. */
     fun attachWindow(surface: Surface, size: Resolution) {
         detachWindow()
         val target = WindowTarget(egl.createWindowSurface(surface), size, viewportFor(size))
@@ -78,6 +78,7 @@ internal class ViewfinderPipeline(
         present(target)
     }
 
+    /** Updates the window size and redraws the latest frame for it. */
     fun resizeWindow(size: Resolution) {
         val target = window ?: return
         target.size = size
@@ -86,9 +87,7 @@ internal class ViewfinderPipeline(
     }
 
     fun detachWindow() {
-        val current = window ?: return
-        egl.makeCurrent(idleSurface)
-        egl.releaseSurface(current.surface)
+        window?.let { releaseEglSurface(it.surface) }
         window = null
     }
 
@@ -98,9 +97,7 @@ internal class ViewfinderPipeline(
     }
 
     fun detachEncoder() {
-        val current = encoderSurface ?: return
-        egl.makeCurrent(idleSurface)
-        egl.releaseSurface(current)
+        encoderSurface?.let(::releaseEglSurface)
         encoderSurface = null
     }
 
@@ -111,9 +108,8 @@ internal class ViewfinderPipeline(
     fun drawFrame() {
         val target = window
         egl.makeCurrent(target?.surface ?: idleSurface)
-        cameraTexture.surfaceTexture.updateTexImage()
+        cameraTexture.latchFrame(transform)
         hasFrame = true
-        transform.update(cameraTexture.surfaceTexture)
         previewEffects.next(random, glitches.nextFrame())
         preview.render(cameraTexture.textureId, transform.matrix, previewEffects)
         encoderSurface?.let(::encode)
@@ -124,11 +120,13 @@ internal class ViewfinderPipeline(
     fun capturePhoto(): PhotoFrame? {
         if (!hasFrame) return null
         egl.makeCurrent(idleSurface)
-        val pipeline = photo ?: LookPipeline(OutputFormat.PHOTO, RowOrder.TOP_FIRST, lookPasses).also { photo = it }
+        val pipeline = photoPipeline
+            ?: LookPipeline(OutputFormat.PHOTO, RowOrder.TOP_FIRST, lookPasses).also { photoPipeline = it }
         photoEffects.next(random, glitchIntensity = 0f)
         pipeline.render(cameraTexture.textureId, transform.matrix, photoEffects)
         val size = OutputFormat.PHOTO
-        val pixels = ByteBuffer.allocateDirect(size.width * size.height * BYTES_PER_PIXEL).order(ByteOrder.nativeOrder())
+        val pixels = ByteBuffer.allocateDirect(size.width * size.height * BYTES_PER_PIXEL)
+            .order(ByteOrder.nativeOrder())
         pipeline.output.readPixels(pixels)
         pixels.rewind()
         return PhotoFrame(pixels, size)
@@ -139,13 +137,19 @@ internal class ViewfinderPipeline(
         detachWindow()
         cameraTexture.release()
         preview.release()
-        photo?.release()
+        photoPipeline?.release()
         lookPasses.release()
-        presentProgram.release()
-        copyProgram.release()
+        presentPass.release()
+        copyPass.release()
         quad.release()
+        egl.makeNothingCurrent()
         egl.releaseSurface(idleSurface)
         egl.release()
+    }
+
+    private fun releaseEglSurface(surface: EGLSurface) {
+        egl.makeCurrent(idleSurface)
+        egl.releaseSurface(surface)
     }
 
     private fun encode(encoder: EGLSurface) {

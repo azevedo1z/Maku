@@ -3,7 +3,8 @@ package io.github.azevedo1z.maku.capture
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import java.io.IOException
+import android.util.Log
+import io.github.azevedo1z.maku.LOG_TAG
 
 /** Opens and finalizes recordings on [CaptureExecutor]; callbacks come back on the main thread. */
 class VideoRecorder(context: Context) {
@@ -32,15 +33,14 @@ class VideoRecorder(context: Context) {
                     onInterrupted = { mainHandler.post { listener.onRecordingInterrupted() } },
                     onDone = { capture -> deliver(capture, listener) },
                 )
-            } catch (error: IOException) {
-                mainHandler.post { listener.onRecordingFailed() }
-                return@execute
-            } catch (error: IllegalStateException) {
-                // Includes MediaCodec.CodecException and an unavailable microphone.
-                mainHandler.post { listener.onRecordingFailed() }
-                return@execute
+            } catch (error: Exception) {
+                // Thread boundary: file, microphone and codec setup throw a mix of checked and runtime errors.
+                Log.w(LOG_TAG, "Could not start recording", error)
+                null
             }
-            mainHandler.post { listener.onRecordingStarted(session) }
+            mainHandler.post {
+                if (session != null) listener.onRecordingStarted(session) else listener.onRecordingFailed()
+            }
         }
     }
 

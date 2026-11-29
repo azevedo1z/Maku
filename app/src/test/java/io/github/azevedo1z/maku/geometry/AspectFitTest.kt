@@ -29,6 +29,20 @@ class AspectFitTest {
     }
 
     @Test
+    fun `square screen keeps whole pixels and centers vertically`() {
+        val viewport = AspectFit.fitInside(Resolution(1000, 1000), fourByThree)
+
+        assertEquals(ViewportRect(x = 0, y = 125, width = 1000, height = 750), viewport)
+    }
+
+    @Test
+    fun `odd leftover width rounds the left bar down`() {
+        val viewport = AspectFit.fitInside(Resolution(1001, 720), fourByThree)
+
+        assertEquals(ViewportRect(x = 20, y = 0, width = 960, height = 720), viewport)
+    }
+
+    @Test
     fun `16x9 source is cropped on the sides to become 4x3`() {
         val scale = AspectFit.centerCropScale(Resolution(1920, 1080), fourByThree)
 

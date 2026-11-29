@@ -16,8 +16,6 @@ uniform float uGlitchSeed;
 varying vec2 vTexCoord;
 
 const vec2 BASE_SIZE = vec2(BASE_WIDTH, BASE_HEIGHT);
-// Spread the [0, 1) seeds across the hash input so consecutive frames get unrelated noise.
-const float SEED_SCALE = 1000.0;
 const float BAND_SALT = 97.0;
 const float SHIFT_SALT = 13.0;
 // Squared distance from the center to a corner in UV space, so the vignette reaches full strength there.

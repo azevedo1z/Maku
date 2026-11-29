@@ -32,7 +32,7 @@ internal class LookPipeline(
         passes.blur.draw(bloomA.texture, 0f, texelY, bloomB)
         passes.blur.draw(bloomB.texture, 2f * texelX, 0f, bloomA)
         passes.blur.draw(bloomA.texture, 0f, 2f * texelY, bloomB)
-        passes.composite.draw(graded.texture, bloomB.texture, effects, rowOrder.flipY, output)
+        passes.composite.draw(graded.texture, bloomB.texture, effects, rowOrder, output)
     }
 
     fun release() {

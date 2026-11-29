@@ -7,11 +7,11 @@ import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
-import android.os.ConditionVariable
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Range
 import android.view.Surface
+import io.github.azevedo1z.maku.runBlocking
 
 /**
  * Opens the back camera and keeps a continuous preview on a single surface (the filter texture).
@@ -58,15 +58,11 @@ class CameraController(private val manager: CameraManager, private val listener:
         }
     }
 
-    /** Blocks until the camera is closed, so the texture can be released right after. */
-    fun close() {
-        val closed = ConditionVariable()
-        handler.post {
-            closeDevice()
-            closed.open()
-        }
-        closed.block()
-    }
+    /**
+     * Blocks until CameraDevice.close() has returned on the camera thread. By then the camera no
+     * longer accepts requests, so the preview texture can be released right after.
+     */
+    fun close() = handler.runBlocking(::closeDevice)
 
     fun release() {
         close()
@@ -97,7 +93,9 @@ class CameraController(private val manager: CameraManager, private val listener:
                 if (previewConfig.spec.supportsContinuousVideoFocus) {
                     set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                 }
-                previewConfig.fpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(it.lower, it.upper)) }
+                previewConfig.fpsRange?.let {
+                    set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(it.lower, it.upper))
+                }
                 val flashMode = if (torchOn) CameraMetadata.FLASH_MODE_TORCH else CameraMetadata.FLASH_MODE_OFF
                 set(CaptureRequest.FLASH_MODE, flashMode)
             }.build()

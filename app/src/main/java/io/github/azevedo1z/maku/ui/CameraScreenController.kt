@@ -1,0 +1,202 @@
+package io.github.azevedo1z.maku.ui
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraManager
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Display
+import android.view.Surface
+import android.view.SurfaceHolder
+import io.github.azevedo1z.maku.OutputFormat
+import io.github.azevedo1z.maku.R
+import io.github.azevedo1z.maku.camera.CameraCatalog
+import io.github.azevedo1z.maku.camera.CameraController
+import io.github.azevedo1z.maku.camera.CameraOrientation
+import io.github.azevedo1z.maku.camera.CameraSpec
+import io.github.azevedo1z.maku.camera.FpsRangeSelector
+import io.github.azevedo1z.maku.camera.PreviewSizeSelector
+import io.github.azevedo1z.maku.capture.PhotoSaver
+import io.github.azevedo1z.maku.capture.SavedCapture
+import io.github.azevedo1z.maku.capture.VideoRecorder
+import io.github.azevedo1z.maku.geometry.Resolution
+import io.github.azevedo1z.maku.render.LookParameters
+import io.github.azevedo1z.maku.render.ViewfinderRenderer
+
+/**
+ * Orchestrates the screen on the main thread: renderer, camera, photo and recording, following the
+ * Activity and SurfaceView lifecycles. The camera opens only with permission, an active screen and
+ * a ready texture.
+ */
+class CameraScreenController(
+    private val context: Context,
+    display: Display,
+    private val view: CameraScreenView,
+) : SurfaceHolder.Callback, CameraController.Listener, PhotoSaver.Listener {
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val cameraManager = context.getSystemService(CameraManager::class.java)
+    private val catalog = CameraCatalog(cameraManager)
+    private val camera = CameraController(cameraManager, this)
+    private val look = LookParameters()
+    private val sounds = CaptureSounds()
+    private val photoSaver = PhotoSaver(context)
+    private val recording = RecordingCoordinator(VideoRecorder(context), sounds, view)
+    private val rotation = DisplayRotationWatcher(context, display, ::applySourceGeometry)
+
+    private var resumed = false
+    private var cameraPermitted = false
+    private var rendererGeneration = 0
+    private var renderer: ViewfinderRenderer? = null
+    private var cameraTexture: SurfaceTexture? = null
+    private var cameraSurface: Surface? = null
+    private var cameraSpec: CameraSpec? = null
+    private var previewSize: Resolution? = null
+    private var windowSurface: Surface? = null
+    private var windowSize: Resolution? = null
+    private var torchOn = false
+
+    val isRecording: Boolean get() = recording.isActive
+
+    fun resume(cameraPermitted: Boolean) {
+        resumed = true
+        this.cameraPermitted = cameraPermitted
+        rotation.start()
+        val created = ViewfinderRenderer(context.assets, look, RendererEvents(++rendererGeneration))
+        renderer = created
+        recording.attach(created)
+        val surface = windowSurface
+        val size = windowSize
+        if (surface != null && size != null) created.attachWindow(surface, size)
+    }
+
+    fun onCameraPermissionGranted() {
+        cameraPermitted = true
+        startCameraIfReady()
+    }
+
+    fun pause() {
+        resumed = false
+        recording.stop()
+        recording.attach(null)
+        camera.close()
+        cameraSurface?.release()
+        cameraSurface = null
+        cameraTexture = null
+        renderer?.release()
+        renderer = null
+        rotation.stop()
+    }
+
+    fun destroy() {
+        camera.release()
+        sounds.release()
+    }
+
+    fun takePhoto() {
+        val target = renderer ?: return
+        if (cameraSurface == null) return
+        sounds.playShutter()
+        val takenAtMillis = System.currentTimeMillis()
+        target.capturePhoto { frame ->
+            if (frame != null) {
+                photoSaver.save(frame, takenAtMillis, this)
+            } else {
+                // No camera frame yet (or the renderer failed): the shutter sounded, so say it didn't work.
+                mainHandler.post(::onPhotoFailed)
+            }
+        }
+    }
+
+    fun toggleRecording() {
+        if (cameraSurface != null || recording.isActive) recording.toggle()
+    }
+
+    fun toggleTorch() {
+        if (cameraSpec?.hasFlash != true) return
+        torchOn = !torchOn
+        camera.setTorch(torchOn)
+        view.showTorch(available = true, on = torchOn)
+    }
+
+    override fun onPhotoSaved(capture: SavedCapture) = view.showCapture(capture)
+
+    override fun onPhotoFailed() = view.showMessage(R.string.error_photo)
+
+    override fun surfaceCreated(holder: SurfaceHolder) = Unit
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        val size = Resolution(width, height)
+        val alreadyAttached = windowSurface != null
+        windowSurface = holder.surface
+        windowSize = size
+        if (alreadyAttached) renderer?.resizeWindow(size) else renderer?.attachWindow(holder.surface, size)
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        windowSurface = null
+        windowSize = null
+        renderer?.detachWindow()
+    }
+
+    /** Camera thread. */
+    override fun onCameraFailed() {
+        mainHandler.post { view.showMessage(R.string.error_camera) }
+    }
+
+    private fun startCameraIfReady() {
+        val texture = cameraTexture ?: return
+        if (!resumed || !cameraPermitted || cameraSurface != null) return
+        val spec = findBackCamera() ?: return view.showMessage(R.string.error_camera)
+        val size = PreviewSizeSelector.select(spec.previewSizes, OutputFormat.PHOTO, OutputFormat.ASPECT)
+        texture.setDefaultBufferSize(size.width, size.height)
+        previewSize = size
+        applySourceGeometry()
+        val surface = Surface(texture)
+        cameraSurface = surface
+        camera.open(CameraController.PreviewConfig(spec, surface, FpsRangeSelector.select(spec.fpsRanges, OutputFormat.FRAME_RATE)))
+        view.hideMessage()
+        view.showTorch(spec.hasFlash, torchOn)
+    }
+
+    private fun findBackCamera(): CameraSpec? {
+        cameraSpec?.let { return it }
+        return try {
+            catalog.findBackCamera().also { cameraSpec = it }
+        } catch (error: CameraAccessException) {
+            Log.w(TAG, "Camera not accessible", error)
+            null
+        }
+    }
+
+    private fun applySourceGeometry() {
+        val size = previewSize ?: return
+        val spec = cameraSpec ?: return
+        val previewRotation = CameraOrientation.previewRotation(rotation.degrees)
+        val uprightSize = CameraOrientation.uprightSize(size, spec.sensorOrientation, previewRotation)
+        renderer?.setSourceGeometry(uprightSize, previewRotation)
+    }
+
+    /** Callbacks of one specific renderer; those from an already released renderer are ignored. */
+    private inner class RendererEvents(private val generation: Int) : ViewfinderRenderer.Listener {
+
+        private val isCurrent get() = generation == rendererGeneration && resumed
+
+        override fun onCameraTextureReady(surfaceTexture: SurfaceTexture) {
+            if (!isCurrent) return
+            cameraTexture = surfaceTexture
+            startCameraIfReady()
+        }
+
+        override fun onRendererFailed(error: RuntimeException) {
+            Log.e(TAG, "Renderer failed", error)
+            if (isCurrent) view.showMessage(R.string.error_render)
+        }
+    }
+
+    private companion object {
+        const val TAG = "Maku"
+    }
+}

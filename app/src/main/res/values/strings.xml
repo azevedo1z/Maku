@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Maku</string>
+    <string name="camera_permission_needed">Maku needs camera access. Tap to allow.</string>
+    <string name="audio_permission_needed">Video recording needs microphone access. Tap to allow.</string>
+    <string name="storage_permission_needed">Maku needs storage access to save photos and videos. Tap to allow.</string>
+    <string name="error_camera">Camera unavailable.</string>
+    <string name="error_render">The viewfinder stopped working. Reopen Maku.</string>
+    <string name="error_photo">Could not save the photo.</string>
+    <string name="error_video">Could not save the video.</string>
+    <string name="error_no_viewer">No app found to open this file.</string>
+    <string name="action_take_photo">Take photo</string>
+    <string name="action_record">Start or stop recording</string>
+    <string name="action_torch">Light</string>
+    <string name="action_open_last">Open last capture</string>
+</resources>

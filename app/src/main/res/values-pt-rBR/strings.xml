@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_permission_needed">O Maku precisa da câmera. Toque para permitir.</string>
+    <string name="audio_permission_needed">Gravar vídeo precisa do microfone. Toque para permitir.</string>
+    <string name="storage_permission_needed">O Maku precisa do armazenamento para salvar fotos e vídeos. Toque para permitir.</string>
+    <string name="error_camera">Câmera indisponível.</string>
+    <string name="error_render">O visor parou de funcionar. Abra o Maku de novo.</string>
+    <string name="error_photo">Não foi possível salvar a foto.</string>
+    <string name="error_video">Não foi possível salvar o vídeo.</string>
+    <string name="error_no_viewer">Nenhum app encontrado para abrir este arquivo.</string>
+    <string name="action_take_photo">Tirar foto</string>
+    <string name="action_record">Iniciar ou parar gravação</string>
+    <string name="action_torch">Luz</string>
+    <string name="action_open_last">Abrir última captura</string>
+</resources>

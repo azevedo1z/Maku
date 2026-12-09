@@ -182,7 +182,16 @@ The debug build installs as is. For a signed, optimized release build:
 
 ### Releases
 
-Pushing a tag that matches `versionName` in `app/build.gradle.kts` (for example `v0.1.0`) runs the [release workflow](.github/workflows/release.yml): it tests, builds the signed APK and publishes a GitHub Release with `Maku-v0.1.0.apk` attached and notes built from the commit messages.
+Every push to `master` goes through the [auto release workflow](.github/workflows/auto-release.yml), which runs the tests and then uses [azevedo1z/auto-release](https://github.com/azevedo1z/auto-release). The commits since the last tag choose the version:
+
+| Commit | Version |
+|--------|---------|
+| `type!: ...` or a `BREAKING CHANGE:` footer | major |
+| `feat: ...` | minor |
+| `fix: ...` or `perf: ...` | patch |
+| anything else | no release |
+
+When there is a release, the workflow writes `versionName` and raises `versionCode` by one in `app/build.gradle.kts`, commits `chore(release): vX.Y.Z`, pushes the tag `vX.Y.Z` and starts the [release workflow](.github/workflows/release.yml): it checks that the tag matches `versionName`, tests, builds the signed APK and publishes a GitHub Release with `Maku-vX.Y.Z.apk` attached and notes built from the commit messages.
 
 The workflow signs with the same key as your local builds, read from four repository secrets:
 
